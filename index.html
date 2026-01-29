@@ -1,0 +1,276 @@
+<script>
+/* CANVAS і решта без змін */
+const starCanvas = document.getElementById('stars');
+const tCanvas = document.getElementById('terrarium');
+const sensorCanvas = document.getElementById('sensors');
+const sctx = starCanvas.getContext('2d');
+const tctx = tCanvas.getContext('2d');
+const scx = sensorCanvas.getContext('2d');
+function resize(){
+  starCanvas.width = tCanvas.width = sensorCanvas.width = innerWidth;
+  starCanvas.height = tCanvas.height = innerHeight;
+  sensorCanvas.height = 140;
+}
+addEventListener('resize', resize); resize();
+/* Зірки — повільні (без змін) */
+const stars = Array.from({length:300},()=>({x:Math.random(),y:Math.random(),z:Math.random()*0.8+0.2}));
+function drawStars(){
+  sctx.clearRect(0,0,starCanvas.width,starCanvas.height);
+  stars.forEach(st=>{
+    st.y += 0.00008 * st.z;
+    if(st.y>1) st.y=0;
+    sctx.globalAlpha = 0.25 + st.z*0.4;
+    sctx.fillStyle="#ddd";
+    sctx.beginPath();
+    sctx.arc(st.x*starCanvas.width, st.y*starCanvas.height, st.z*1.1, 0, Math.PI*2);
+    sctx.fill();
+  });
+  sctx.globalAlpha=1;
+}
+/* NOAA (без змін) */
+let solarFactor = 1;
+let solarSSN = 0;
+let activity = 0;
+async function updateSolar(){
+  try{
+    const r = await fetch('https://services.swpc.noaa.gov/json/solar-cycle/predicted-solar-cycle.json');
+    const d = await r.json();
+    const l = d[d.length-1];
+    solarSSN = l.predicted_ssn;
+    solarFactor = Math.min(4, 0.7 + solarSSN/100);
+    activity = solarFactor * (0.6 + Math.random()*0.4);
+   
+    document.getElementById('ssn').textContent = solarSSN.toFixed(1);
+    document.getElementById('sf').textContent = solarFactor.toFixed(2);
+    document.getElementById('ge').textContent = activity.toFixed(2);
+  }catch(e){
+    solarFactor = 1.2;
+  }
+}
+updateSolar(); setInterval(updateSolar, 1800000);
+/* Функція для отримання поточної дати як ключа для localStorage */
+function getTodayKey() {
+  const now = new Date();
+  return `webState-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+/* Функція для мутації значення (випадкова зміна в межах ±factor) */
+function mutate(value, factor = 0.1) {
+  return value * (1 + (Math.random() - 0.5) * factor * solarFactor);
+}
+/* Геометрична павутина з мутаціями та пам'яттю */
+class GeometricWeb {
+  constructor(x, y) {
+    this.cx = x;
+    this.cy = y;
+    this.growth = 0;
+    this.maxGrowth = 18 + Math.random()*12;
+    this.offset = Math.random();
+    this.dir = Math.random() < 0.5 ? 1 : -1;
+    this.speed = 0.0003 + Math.random()*0.0005;
+    this.radials = 16 + Math.floor(solarFactor * 8);
+    this.maxRad = 90 + solarFactor * 60;
+    this.spiralDensity = 0.18 + solarFactor * 0.08;
+    this.spiderSize = 2.5 + solarFactor * 1.2;
+    this.mutationLevel = 0; // Новий: рівень мутації, що накопичується
+    this.extraSpiders = []; // Новий: масив для додаткових "мутаційних" павуків
+    this.loadState(); // Завантажуємо попередній стан при створенні
+  }
+  loadState() {
+    const prevKey = getTodayKey(); // Для простоти беремо сьогоднішній, але можна адаптувати для вчорашнього
+    const saved = localStorage.getItem(prevKey);
+    if (saved) {
+      const state = JSON.parse(saved);
+      this.growth = state.growth || this.growth;
+      this.offset = state.offset || this.offset;
+      this.radials = state.radials || this.radials;
+      this.maxRad = state.maxRad || this.maxRad;
+      this.spiralDensity = state.spiralDensity || this.spiralDensity;
+      this.spiderSize = state.spiderSize || this.spiderSize;
+      this.mutationLevel = state.mutationLevel || 0;
+      this.extraSpiders = state.extraSpiders || [];
+      // Мутаціонуємо на основі попереднього
+      this.mutateDaily();
+    }
+  }
+  saveState() {
+    const key = getTodayKey();
+    const state = {
+      growth: this.growth,
+      offset: this.offset,
+      radials: this.radials,
+      maxRad: this.maxRad,
+      spiralDensity: this.spiralDensity,
+      spiderSize: this.spiderSize,
+      mutationLevel: this.mutationLevel,
+      extraSpiders: this.extraSpiders
+    };
+    localStorage.setItem(key, JSON.stringify(state));
+  }
+  mutateDaily() {
+    this.mutationLevel += solarFactor * 0.05; // Накопичуємо мутацію щодня
+    const mutFactor = this.mutationLevel * 0.2; // Чим більше мутацій — тим сильніший хаос
+    
+    this.radials = Math.floor(mutate(this.radials, mutFactor));
+    this.maxRad = mutate(this.maxRad, mutFactor);
+    this.spiralDensity = mutate(this.spiralDensity, mutFactor * 0.5);
+    this.spiderSize = mutate(this.spiderSize, mutFactor);
+    this.speed = mutate(this.speed, mutFactor * 1.5);
+    
+    // Ймовірність додавання додаткового павука (розмноження)
+    if (Math.random() < mutFactor * 0.1) {
+      this.extraSpiders.push({
+        offset: Math.random(),
+        dir: Math.random() < 0.5 ? 1 : -1,
+        size: this.spiderSize * (0.5 + Math.random()),
+        speed: this.speed * (0.8 + Math.random() * 0.4)
+      });
+    }
+  }
+  grow() {
+    if (this.growth < this.maxGrowth) {
+      this.growth += mutate(0.028 * solarFactor, this.mutationLevel * 0.1); // Мутаційне зростання
+    }
+    // Оновлюємо параметри з сонячною активністю + мутацією
+    this.radials = 16 + Math.floor(solarFactor * 8);
+    this.maxRad = 90 + solarFactor * 60;
+    this.spiralDensity = 0.18 + solarFactor * 0.08;
+    this.spiderSize = 2.5 + solarFactor * 1.2;
+    this.speed = (0.0003 + Math.random()*0.0005) * solarFactor * 1.3;
+    this.offset += this.dir * this.speed;
+    if (this.offset > 1) this.offset -= 1;
+    if (this.offset < 0) this.offset += 1;
+    
+    // Мутація для додаткових павуків
+    this.extraSpiders.forEach(sp => {
+      sp.offset += sp.dir * sp.speed;
+      if (sp.offset > 1) sp.offset -= 1;
+      if (sp.offset < 0) sp.offset += 1;
+    });
+  }
+  draw() {
+    const mutFactor = this.mutationLevel * 0.15; // Хаос для малювання
+    
+    // Радіальні нитки — асиметричні з шумом
+    tctx.strokeStyle = "rgba(200,220,255,0.45)";
+    tctx.lineWidth = 0.7;
+    for (let i = 0; i < this.radials; i++) {
+      const baseAngle = i * (Math.PI * 2 / this.radials);
+      const angle = baseAngle + (Math.random() - 0.5) * mutFactor; // Шум в кутах
+      const rad = mutate(this.maxRad, mutFactor); // Варіація довжини
+      const ex = this.cx + Math.cos(angle) * rad;
+      const ey = this.cy + Math.sin(angle) * rad;
+      tctx.beginPath();
+      tctx.moveTo(this.cx, this.cy);
+      tctx.lineTo(ex, ey);
+      tctx.stroke();
+    }
+    // Спіраль — з шумом і викривленнями
+    tctx.strokeStyle = "rgba(220,240,255,0.55)";
+    tctx.lineWidth = 0.6;
+    tctx.beginPath();
+    let prevX, prevY;
+    const steps = Math.min(this.growth, this.maxGrowth) * 25;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const baseRadius = t * this.maxRad;
+      const radius = baseRadius + Math.sin(t * 10) * mutFactor * 10; // Синусоїдальний шум
+      const baseAngle = t * Math.PI * 2 * (this.spiralDensity * 15);
+      const angle = baseAngle + (Math.random() - 0.5) * mutFactor * 2; // Шум в кутах
+      const x = this.cx + Math.cos(angle) * radius;
+      const y = this.cy + Math.sin(angle) * radius;
+      if (i === 0) tctx.moveTo(x, y);
+      else tctx.lineTo(x, y);
+    }
+    tctx.stroke();
+    // Основний павук (з тремтінням)
+    this.drawSpider(this.offset, this.spiderSize, this.speed);
+    // Додаткові мутаційні павуки
+    this.extraSpiders.forEach(sp => {
+      this.drawSpider(sp.offset, sp.size, sp.speed);
+    });
+  }
+  drawSpider(offset, size, speed) {
+    const spiderR = offset * this.maxRad * 0.92;
+    const spiderA = offset * Math.PI * 2 * 12;
+    const px = this.cx + Math.cos(spiderA) * spiderR;
+    const py = this.cy + Math.sin(spiderA) * spiderR;
+    const tremor = Math.sin(Date.now() * 0.012 + this.cx) * 0.4 * (1 + this.mutationLevel * 0.2);
+    tctx.fillStyle = "rgba(30,20,50,0.9)";
+    tctx.beginPath();
+    tctx.arc(px + tremor, py, size, 0, Math.PI*2);
+    tctx.fill();
+    tctx.strokeStyle = "rgba(60,50,90,0.7)";
+    tctx.lineWidth = 1;
+    const legs = 8 + Math.floor(this.mutationLevel); // Більше ніжок з мутаціями
+    for (let l = 0; l < legs; l++) {
+      const la = l * Math.PI * 2 / legs + tremor * 0.2;
+      const len = size * 1.8 + Math.sin(Date.now()*0.006 + l)*1 * (1 + Math.random() * this.mutationLevel);
+      const ex = px + Math.cos(la) * len;
+      const ey = py + Math.sin(la) * len;
+      tctx.beginPath();
+      tctx.moveTo(px, py);
+      tctx.lineTo(ex, ey);
+      tctx.stroke();
+    }
+  }
+}
+const webs = Array.from({length:22}, () => new GeometricWeb(
+  Math.random() * tCanvas.width,
+  Math.random() * tCanvas.height * 0.85 + tCanvas.height * 0.1
+));
+/* SENSORS (без змін) */
+function drawSensors(){
+  scx.clearRect(0,0,sensorCanvas.width,sensorCanvas.height);
+  const baseY = 110;
+  scx.strokeStyle='rgba(120,255,180,0.15)';
+  scx.beginPath(); scx.moveTo(0,baseY); scx.lineTo(sensorCanvas.width,baseY); scx.stroke();
+  scx.fillStyle='rgba(255,220,140,0.75)';
+  scx.beginPath();
+  scx.arc(80, baseY-40, 9 + solarFactor*4.5, 0, Math.PI*2);
+  scx.fill();
+  scx.fillStyle="#fff"; scx.font="11px monospace";
+  scx.fillText('☀ SSN', 55, baseY+20);
+  scx.strokeStyle='rgba(160,220,255,0.75)';
+  scx.beginPath();
+  scx.moveTo(160, baseY);
+  scx.lineTo(160, baseY - activity*32);
+  scx.stroke();
+  scx.fillText('🧬 геометрія', 130, baseY+20);
+  const now = new Date();
+  const t = Math.min(1, (now - START_DATE) / (STOP_DATE - START_DATE));
+  scx.strokeStyle='rgba(200,200,255,0.6)';
+  scx.beginPath();
+  scx.arc(260, baseY, 30, -Math.PI/2, -Math.PI/2 + t*Math.PI*2);
+  scx.stroke();
+  scx.fillText('⏳', 245, baseY+20);
+}
+/* LOOP з збереженням стану */
+const START_DATE = new Date('2026-01-01');
+const STOP_DATE = new Date('2026-12-13');
+let lastSaveTime = Date.now();
+function updateDay(){
+  const now = new Date();
+  const day = Math.floor((now - START_DATE) / 86400000);
+  document.getElementById('day').textContent = day >= 0 ? day : '–';
+  document.getElementById('phase').textContent = now < STOP_DATE ? 'Growth' : 'Final';
+}
+setInterval(updateDay, 60000);
+updateDay();
+function loop(){
+  drawStars();
+  drawSensors();
+  if (new Date() < STOP_DATE) {
+    tctx.clearRect(0,0,tCanvas.width,tCanvas.height);
+    webs.forEach(w => { w.grow(); w.draw(); });
+    // Зберігаємо стан кожні 5 хвилин (щоб не втратилося при перезавантаженні)
+    if (Date.now() - lastSaveTime > 300000) {
+      webs.forEach(w => w.saveState());
+      lastSaveTime = Date.now();
+    }
+  }
+  requestAnimationFrame(loop);
+}
+loop();
+/* Щоденна мутація: Викликаємо при завантаженні, але для реального щоденного — перезавантажуйте сторінку щодня */
+webs.forEach(w => w.mutateDaily()); // Ініціальна мутація
+</script>
